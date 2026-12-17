@@ -1,32 +1,56 @@
 #!/bin/bash
-# Downloads NSE F&O bhavcopy for a date range and extracts NIFTY option rows.
-# Output columns: tradeDate,expiry,strike,CE|PE,open,high,low,close,settle,underlying,OI,volume
-# Usage: ./fetch_bhavcopy.sh 2025-12-15 2026-12-17 data/niftyopt.csv
+# Downloads the NSE or BSE derivatives bhavcopy for a date range and extracts
+# the option and futures rows for one index.
+#
+#   ./fetch_bhavcopy.sh nifty  2025-12-22 2026-12-17 data
+#   ./fetch_bhavcopy.sh sensex 2025-12-22 2026-12-17 data
+#
+# Both venues publish the same column layout, so one extractor serves both.
+# Option output:  tradeDate,expiry,strike,CE|PE,open,high,low,close,settle,underlying,OI,volume
+# Futures output: tradeDate,expiry,open,high,low,close,volume
 set -u
-FROM="${1:?from date YYYY-MM-DD}"; TO="${2:?to date YYYY-MM-DD}"; OUT="${3:-data/niftyopt.csv}"
-UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+MKT="${1:?market: nifty | sensex}"; FROM="${2:?from YYYY-MM-DD}"; TO="${3:?to YYYY-MM-DD}"
+DIR="${4:-data}"
+UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+
+case "$MKT" in
+  nifty)  SYM=NIFTY;  BASE="https://nsearchives.nseindia.com/content/fo"
+          REF="https://www.nseindia.com/all-reports-derivatives"; ZIPPED=1 ;;
+  sensex) SYM=SENSEX; BASE="https://www.bseindia.com/download/BhavCopy/Derivative"
+          REF="https://www.bseindia.com/"; ZIPPED=0 ;;
+  *) echo "market must be nifty or sensex" >&2; exit 2 ;;
+esac
+
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$(dirname "$OUT")"; : > "$OUT"
+mkdir -p "$DIR"
+OPT="$DIR/${MKT}opt.csv"; FUT="$DIR/${MKT}fut.csv"
+: > "$OPT"; : > "$FUT"
 ok=0; miss=0; d="$FROM"
+
 while [[ "$d" < "$TO" || "$d" == "$TO" ]]; do
-  dow=$(date -u -d "$d" +%u)
-  if [[ $dow -le 5 ]]; then
+  if [[ $(date -u -d "$d" +%u) -le 5 ]]; then
     ds=$(date -u -d "$d" +%Y%m%d)
-    f="BhavCopy_NSE_FO_0_0_0_${ds}_F_0000.csv.zip"
-    code=$(curl -sS -m 30 -o "$TMP/$f" -w "%{http_code}" \
-      "https://nsearchives.nseindia.com/content/fo/$f" \
-      -H "user-agent: $UA" -H "referer: https://www.nseindia.com/all-reports-derivatives")
-    if [[ "$code" == "200" && $(stat -c%s "$TMP/$f") -gt 50000 ]]; then
-      unzip -o -q "$TMP/$f" -d "$TMP" 2>/dev/null
-      awk -F, -v OFS=, '$8=="NIFTY" && ($13=="CE"||$13=="PE") \
-        {print $1,$10,$12,$13,$15,$16,$17,$18,$22,$21,$23,$25}' \
-        "$TMP/${f%.zip}" >> "$OUT"
-      ok=$((ok+1)); rm -f "$TMP/${f%.zip}"
+    if [[ $ZIPPED -eq 1 ]]; then
+      name="BhavCopy_NSE_FO_0_0_0_${ds}_F_0000.csv.zip"; csv="$TMP/${name%.zip}"
     else
-      miss=$((miss+1))      # market holiday or not yet published
+      name="BhavCopy_BSE_FO_0_0_0_${ds}_F_0000.CSV";     csv="$TMP/$name"
     fi
-    rm -f "$TMP/$f"
+    code=$(curl -sS -m 40 -o "$TMP/$name" -w "%{http_code}" "$BASE/$name" \
+             -H "user-agent: $UA" -H "referer: $REF")
+    if [[ $ZIPPED -eq 1 ]]; then
+      [[ "$code" == "200" ]] && unzip -o -q "$TMP/$name" -d "$TMP" 2>/dev/null
+    fi
+    if [[ "$code" == "200" ]] && head -1 "$csv" 2>/dev/null | grep -q '^TradDt'; then
+      awk -F, -v OFS=, -v S="$SYM" '$8==S && ($13=="CE"||$13=="PE") \
+        {print $1,$10,$12,$13,$15,$16,$17,$18,$22,$21,$23,$25}' "$csv" >> "$OPT"
+      awk -F, -v OFS=, -v S="$SYM" '$8==S && $5=="IDF" \
+        {print $1,$10,$15,$16,$17,$18,$25}' "$csv" >> "$FUT"
+      ok=$((ok+1))
+    else
+      miss=$((miss+1))      # market holiday, or not yet published
+    fi
+    rm -f "$TMP/$name" "$csv"
   fi
   d=$(date -u -d "$d + 1 day" +%Y-%m-%d)
 done
-echo "days fetched: $ok   skipped (holiday/missing): $miss   rows: $(wc -l < "$OUT")"
+echo "$MKT  days fetched: $ok   skipped: $miss   option rows: $(wc -l < "$OPT")   futures rows: $(wc -l < "$FUT")"

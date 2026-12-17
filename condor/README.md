@@ -1,120 +1,155 @@
-# NIFTY intraday near-expiry short-premium toolkit
+# condor — intraday short premium on NIFTY and SENSEX
 
-Reverse-engineered from a Zerodha-verified P&L record, then rebuilt and tested on
-**real NSE option prices** (445,486 bhavcopy rows, 247 trading days, Dec 2025 – Dec 2026)
-and cross-checked against **2.85M one-minute option bars**.
+A backtest, a live signal generator and a sizing tool for selling an intraday
+iron condor on the nearest weekly expiry and closing it the same afternoon.
+Everything here is measured on real exchange bhavcopy prices from
+**22 Dec 2025 to 17 Dec 2026** — 247 NSE sessions and 245 BSE sessions.
 
-Full report, with every table and chart: see the Data artifact produced alongside this repo.
+---
 
-## The strategy
+## Correction: the earlier numbers in this file were wrong
 
-| | |
-|---|---|
-| Underlying | NIFTY weekly index options, nearest expiry |
-| Days traded | **Monday and Tuesday only** (DTE ≤ 2). 50 sessions a year. |
-| Entry | **09:15** — sell the CE and PE nearest **0.20 delta** |
-| Tail cap | buy the CE and PE nearest **0.02 delta** (≈557-pt wings) |
-| Exit | **15:30, every leg, every day. Nothing is held overnight.** |
-| Management | none. No stop, no roll, no adjustment. The wings are the stop. |
-| Skip if | either short leg quotes < ₹2, or its strike traded < 100,000 contracts, or no strike is within 0.06 of the delta target |
+A previous commit reported a **98% win rate and a profit factor of 142**. That
+came from two defects, both now fixed. The honest result is roughly **65%
+accuracy and a profit factor near 2**.
 
-The edge is intraday premium decay in the last two sessions of the contract.
-It is not a directional view, and it is not a volatility-risk-premium harvest:
-the implied-minus-realised spread over this period was **−0.18 vol points**,
-i.e. zero. Carry the same structure overnight and the profit factor falls
-from 142 to 1.27.
+**1. Look-ahead in strike selection.** `lib/chain.js` implied volatility from
+each contract's *closing* price to find the target-delta strike, then entered at
+the open. It was using the afternoon to decide the morning's trade. Implying
+from the 09:15 open instead — nothing else changed:
 
-## Backtested result — per lot, 50 sessions, 2 pts/leg slippage
-
-| | Value |
-|---|---|
-| Net P&L | **₹1,22,947** |
-| Win rate | **98.0%** (49 of 50) |
-| Profit factor | 142.3 |
-| Margin blocked (avg) | ₹35,072 |
-| Return on margin | 351% |
-| Max drawdown | ₹870 |
-| Worst single day | ₹870 (ceiling was ₹35,072) |
-| Losing months | 0 of 13 |
-| Charges | ₹40,230, of which **₹30,000 is slippage** and ₹8,000 brokerage |
-
-Out of sample: first half ₹70,348 at 100% win, second half ₹52,599 at 96.2%.
-Across a 70-combination parameter grid, **64 were profitable in both halves**.
-
-## Slippage sensitivity (the number that decides everything)
-
-| Slippage / leg | Win % | PF | Net per lot | RoM |
+| selection | sessions | win % | profit factor | net per lot |
 |---|---|---|---|---|
-| 0 pt | 96.0 | 279 | ₹1,08,380* | — |
-| 1 pt | 96.0 | — | ₹1,37,947 | 393% |
-| 2 pt | 98.0 | 142.3 | ₹1,22,947 | 351% |
-| 3 pt | 92.0 | 49.9 | ₹1,07,947 | 308% |
-| 5 pt | — | — | ₹77,947 | 222% |
+| close-based (wrong) | 49 | 98.0 | 141.54 | ₹1,21,629 |
+| open-based (causal) | 95 | 66.3 | 0.88 | −₹14,898 |
 
-\* different wing width. Measure your own slippage on paper for 25 trades before sizing up.
+The liquidity filter had the same flaw and now reads the **previous** session's
+volume. Reproduce with
+`node backtest.js --market=nifty --minDte=0 --maxDte=1 --delta=0.20 --wing=0.02 --slippage=2`.
 
-## Capital
+**2. A broken column in the BSE file.** On SENSEX expiry day the BSE bhavcopy
+writes the settlement *index level* into `ClsPric`, `SttlmPric` and
+`UndrlygPric` for every contract — all 15,379 expiry-day rows in the test
+period. NSE does not (0 of 12,193). In a four-legged position those identical
+bogus values cancel, so the day looked riskless: 97.8% win, PF 999. Expiry-day
+exits now use intrinsic value against the official settlement level, and the
+same book scores 63.0% / PF 1.84.
 
-Sized so the **theoretical** worst day — every lot pinned at max loss, which needs
-a ~3% adverse intraday move — is a fixed fraction of capital.
+Of **1,092** configurations tested across both indices — six DTE bands, seven
+deltas, four wing choices, three slippage levels, each scored separately on the
+two halves of the year — only **78** were profitable in both halves. Most of
+this parameter space loses money.
 
-| Capital | Posture | Lots | Margin used | Net @2pt | Return | Theoretical worst day |
-|---|---|---|---|---|---|---|
-| ₹1 Cr | Conservative (10%) | 13 | ₹4.56L | ₹15.98L | 16.0% | ₹9.44L |
-| ₹1 Cr | Balanced (20%) | 27 | ₹9.47L | ₹33.20L | 33.2% | ₹19.60L |
-| ₹2 Cr | Balanced (20%) | 55 | ₹19.29L | ₹67.62L | 33.8% | ₹39.94L |
-| ₹5 Cr | Balanced (20%) | 137 | ₹48.05L | ₹1.68 Cr | 33.7% | ₹99.48L |
-| ₹5 Cr | Aggressive (35%) | 241 | ₹84.52L | ₹2.96 Cr | 59.3% | ₹1.75 Cr |
+---
 
-## What works
+## The configuration that survived
 
-- Selling the 09:15 print and buying it back at 15:30 (PF 142 vs 1.27 held overnight)
-- Restricting to DTE ≤ 2 (DTE 6 is PF 0.98 — it pays nothing after four legs of slippage)
-- Buying the far wing: margin falls from ₹1.20L to ₹35,072 a lot and the tail is hard-capped
-- Scale: brokerage is flat ₹20 an order, so net per lot *rises* with size
+**SENSEX weekly options, expiry day only.** Lot size 20, BSE charges.
 
-## What does not work
+1. **When** — Thursday, or Wednesday in a holiday-shortened week. 46 sessions
+   in the test year. Nothing on any other day.
+2. **09:15** — on the expiring contract: sell the CE and the PE nearest
+   **0.40 delta**, buy the CE and the PE nearest **0.10 delta** as wings.
+   Median credit 356 points, median width 967 points. The short strikes sit
+   only +0.20% / −0.27% from the futures open: close to the money by design.
+3. **15:30** — close everything, or let it settle. Never carried overnight.
+4. **Skip** if either short leg quotes below ₹2, or its strike traded under
+   200,000 contracts in the *previous* session, or no strike is within 0.06 of
+   the delta target.
 
-- Holding overnight — gap risk is unhedged and uncompensated
-- Black-Scholes synthetic prices — PF 1.05, i.e. no edge by construction
-- "Sell when VIX is above its 20-day average" — PF 0.51. The opposite filter gave 4.83.
-- Any filter tuned to 95%+ accuracy on the full sample — it is selecting the calm half
-- Naked selling — 98% win and PF 449, but unbounded loss and SPAN doubles on a VIX spike
-
-## Files
-
-| | |
+| | measured |
 |---|---|
-| `fetch_bhavcopy.sh` | downloads NSE F&O bhavcopy for a date range and extracts NIFTY option rows |
-| `backtest.js` | the engine. `--delta --wing --naked --slippage --lots --maxDte --json` |
-| `sizing.js` | position sizing and crash stress. `--capital=10000000 [--naked]` |
-| `signal.js` | live entry signal from Upstox public endpoints — no API key needed |
-| `lib/bs.js` | Black-Scholes, delta, implied-vol inversion |
-| `lib/chain.js` | option-chain loader and strike selection |
-| `lib/costs.js` | Zerodha F&O cost model |
+| Sessions | 46 |
+| Win rate | 65.2% |
+| Profit factor | 1.97 |
+| Net per lot, 12 months | ₹79,410 |
+| Margin reserved per lot | ₹41,907 (worst day); ₹12,227 typical |
+| Max drawdown per lot | ₹20,467 |
+| Worst session per lot | −₹11,759 |
+| First half / second half | ₹48,457 / ₹30,953 |
+| Losing months | 4 of 13 |
+
+The NIFTY equivalent — last two sessions before expiry, same deltas, 1 point of
+slippage — returns ₹72,055 per lot at 61.2% and PF 1.54. Close, but SENSEX wins
+on three structural points: BSE's exchange charge is 0.0325% against NSE's
+0.0495%; the index trades near 80,000 so a point of slippage costs about a third
+of what it does on NIFTY at 26,000; and the Thursday expiry is the most liquid
+0DTE book available (median 189M contracts at the short strike).
+
+---
 
 ## Usage
 
-```sh
-./fetch_bhavcopy.sh 2025-12-22 2026-12-17      # writes data/niftyopt.csv
-node backtest.js --lots=27 --slippage=2         # default: 0.20/0.02, DTE<=2
-node backtest.js --maxDte=9 --delta=0.15        # the all-day variant
+```bash
+# fetch data (NSE bhavcopy is zipped, BSE is plain CSV; both free, no key)
+./fetch_bhavcopy.sh sensex 2025-12-22 2026-12-17 data
+./fetch_bhavcopy.sh nifty  2025-12-22 2026-12-17 data
+
+# backtest — defaults to the SENSEX expiry-day condor above
+node backtest.js
+node backtest.js --json > out.json
+
+# alternatives
+node backtest.js --market=nifty --minDte=0 --maxDte=1 --delta=0.40 --wing=0.10 --slippage=1
+node backtest.js --market=nifty --minDte=0 --maxDte=1 --delta=0.40 --naked --slippage=2
+
+# today's four legs from live quotes (places no orders)
+node signal.js
+node signal.js --market=nifty --capital=10000000 --util=0.25
+
+# size it and stress it
 node sizing.js --capital=10000000
-node signal.js                                  # today's strikes, live
+node sizing.js --capital=10000000 --market=nifty --naked
 ```
+
+`backtest.js` flags: `--market` `--delta` `--wing` `--naked` `--minDte` `--maxDte`
+`--slippage` `--lots` `--minVolume` `--wingVolume` `--deltaTol` `--json`.
+
+---
+
+## What a crash does
+
+Loss per lot against the adverse move, at the median credit and width:
+
+| move | −0.75% | −1% | −1.5% | −3% | −6% | −10% |
+|---|---|---|---|---|---|---|
+| per lot | −₹560 | −₹4,560 | −₹12,220 | −₹12,220 | −₹12,220 | −₹12,220 |
+
+Flat beyond 1.5% because the wings cap it. But note where it starts: a
+0.40-delta strangle is already losing at a 0.75% move. It wins by decay, not by
+distance, and it is wrong about a third of the time.
+
+On ₹1 crore at 25% utilisation — 59 lots, reserving the worst day's margin —
+the year returned ₹46.85L, with a ₹12.08L peak-to-trough drawdown and a worst
+session of −₹6.94L. Hedged margin is the max loss itself, so it does not rise
+when volatility spikes and there is no forced square-off.
+
+---
 
 ## Caveats
 
-- One calm year. Largest intraday range 2.79%; only two days moved more than 3%.
-  The strategy has never seen a budget day, an election result or a global gap.
-- 50 trades is a small sample for a 98% win rate. The 201-trade all-day variant
-  is the stronger statistical evidence that the intraday edge is real.
-- Entry assumes a fill at the 09:15 one-minute price. Verified against one-minute
-  bars (bhavcopy open matches the 09:15 bar exactly, on 400k–1.2M contracts of
-  volume, and no open exceeded the following five minutes' high) — but it remains
-  the weakest assumption in the model.
-- NIFTY only. The reference account's flat weekday P&L suggests it also runs
-  SENSEX (Thursday expiry), which would roughly double the trading days. Not tested:
-  BSE publishes no comparable free historical bhavcopy.
-- This is a backtest, not advice. Paper-trade it for six months first and measure
-  your own slippage.
+- **46 trades.** A 65% win rate on 46 observations has a confidence interval of
+  roughly 51% to 78%. The edge is plausible, not established.
+- **The variance risk premium over the period was ≈0 vol points.** This is not
+  "selling expensive volatility"; it is one session of terminal decay bought
+  with short gamma.
+- **No event day in the sample.** Largest NIFTY intraday range was 2.79%. A
+  budget, an election result or a global gap is untested.
+- **Entry assumes a fill at the first traded print.** Measure your own slippage
+  on paper before sizing up. At 3 points per leg, slippage is 55% of all costs.
+- **Naked margin figures are SPAN estimates**, not arithmetic, and they rise
+  with volatility. Hedged margin is exact.
+- **This is a backtest, not advice.**
+
+## Files
+
+| file | purpose |
+|---|---|
+| `fetch_bhavcopy.sh` | downloads NSE/BSE bhavcopy, extracts option and futures rows |
+| `lib/bs.js` | Black-Scholes price and delta |
+| `lib/chain.js` | loading, implied vol, **causal** strike selection, expiry-day exit fix |
+| `lib/costs.js` | venue-aware brokerage, exchange, STT, stamp, GST, slippage |
+| `backtest.js` | the backtest and its summary |
+| `signal.js` | today's legs from live Upstox quotes |
+| `sizing.js` | position sizing and crash stress |
+| `data/` | extracted bhavcopy rows for both indices |
