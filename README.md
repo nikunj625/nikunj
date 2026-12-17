@@ -34,7 +34,11 @@ quoting anything.
 
 ## Validation
 
-`python validate.py` runs four checks:
+`python validate.py --quick` runs in about 10 seconds and is what CI gates on.
+`python validate.py` is the full run, about 90 seconds, with larger path counts
+and an extra 1008-step convergence point. Both exit non-zero if any check fails.
+
+Four checks:
 
 | Check | Method | Expected |
 | --- | --- | --- |
@@ -43,9 +47,12 @@ quoting anything.
 | Bridge correction | daily grid, bridge on versus off | on is materially higher |
 | Step convergence | 21 to 1008 steps, bridge on | stable to within ~0.5 pt |
 
-Last run: GBM limit matched to z = +0.07 / -0.51 / +0.17; martingale error
+Last full run: GBM limit matched to z = +0.07 / -0.51 / +0.17; martingale error
 -0.0014%; bridge correction worth 5.1 to 11.5 points; step convergence 0.293 to
 0.298.
+
+The suite is adversarially checked: disabling the bridge correction in the
+estimator makes seven of these checks fail, across three of the four tests.
 
 ## Requirements
 
