@@ -57,3 +57,31 @@ It prints legs and sizing; it places no orders.
   will not get unlimited size at it.
 - Charges modelled on Zerodha F&O rates; slippage is an explicit input, default
   2 pts/leg. Results survive to 5 pts/leg.
+
+## Reproducing the reference account (₹3.19Cr, 95.6% win, ₹4.33L max DD)
+
+**Recommended: ₹2.6Cr capital, hedged, 140 lots (10,500 qty), 25% margin utilisation.**
+
+```bash
+node backtest.js --lots=140          # 320.22L | 84.1% win | maxDD 4.35L | PF 10.5
+node backtest.js --lots=90 --naked   # 320.78L | 91.5% win | maxDD 4.68L | PF 21.0
+```
+
+| | Hedged 140 lots | Naked 90 lots | Reference account |
+|---|---|---|---|
+| Total P&L | ₹3.20Cr | ₹3.21Cr | ₹3.19Cr |
+| Max drawdown | ₹4.35L | ₹4.68L | ₹4.33L |
+| Worst day | ₹4.11L | ₹4.68L | ₹4.33L |
+| Win rate | 84.1% | 91.5% | **95.6%** |
+| Margin blocked | ₹0.65Cr | ₹1.08Cr | — |
+| Capital @25% util | ₹2.58Cr | ₹4.33Cr | — |
+| Worst possible day | **₹0.65Cr, capped** | ₹1.42Cr at −10%, ₹1.94Cr at −13% | — |
+
+The P&L and the drawdown reproduce. **The 95.6% accuracy does not.**
+
+Day filters (skip high-VIX or gap days) reach 95–96% in sample but fail
+out-of-sample — they simply concentrate trades into the calm second half,
+where the *unfiltered* strategy already wins 94.2%. First half: 85.4%.
+
+Accuracy here is bought with tail risk. The wings cost ~7 points of win rate;
+that is the price of a bounded worst day.
