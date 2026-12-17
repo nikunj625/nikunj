@@ -17,8 +17,8 @@ const chain = require('./lib/chain');
 const costs = require('./lib/costs');
 
 function parseArgs(argv) {
-  const a = { data:'data/niftyopt.csv', spot:'data/nifty_spot.json', delta:0.15, wing:0.02,
-              lots:1, lotSize:75, slippage:2, maxDte:9, minVolume:100000, deltaTol:0.06, json:false };
+  const a = { data:'data/niftyopt.csv', spot:'data/nifty_spot.json', delta:0.20, wing:0.02,
+              lots:1, lotSize:75, slippage:2, maxDte:2, minVolume:100000, deltaTol:0.06, json:false };
   for (let i = 2; i < argv.length; i++) {
     const [k, v] = argv[i].replace(/^--/, '').split('=');
     if (k === 'naked') { a.wing = null; continue; }
