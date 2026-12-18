@@ -24,34 +24,53 @@ const log = (...a) => console.log(' ', ...a);
 
 console.log('\nupdate for ' + DATE + '\n' + '='.repeat(60));
 
-/* ---- 1. bhavcopy: append the day's rows, never rewrite the file --------- */
-function haveDate(file, d) {
-  if (!fs.existsSync(file)) return false;
-  // the date is the first field of every row
-  return fs.readFileSync(file, 'utf8').includes('\n' + d + ',') ||
-         fs.readFileSync(file, 'utf8').startsWith(d + ',');
+/* ---- 1. bhavcopy ---------------------------------------------------------
+ * Needs more than today: picking a strike filters on the PREVIOUS session's
+ * volume, so the chain has to cover the day before as well. data/niftyopt.csv
+ * is 37 MB and git-ignored, so a fresh clone has no NIFTY chain at all —
+ * this back-fills whatever the last week is missing rather than assuming a
+ * year of history is on disk.
+ */
+const BACKFILL = 7;                                   // calendar days to keep covered
+function datesIn(file) {
+  if (!fs.existsSync(file)) return new Set();
+  const out = new Set();
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const c = line.indexOf(',');
+    if (c === 10) out.add(line.slice(0, 10));
+  }
+  return out;
 }
 for (const mkt of ['nifty', 'sensex']) {
   const opt = path.join(ROOT, 'data', mkt + 'opt.csv');
-  if (haveDate(opt, DATE)) { log(mkt, 'chain: already have ' + DATE); continue; }
+  const have = datesIn(opt);
+  const want = [];
+  for (let i = BACKFILL; i >= 0; i--) {
+    const d = shift(DATE, -i), wd = new Date(d + 'T00:00:00Z').getUTCDay();
+    if (wd >= 1 && wd <= 5 && !have.has(d)) want.push(d);
+  }
+  if (!want.length) { log(mkt, 'chain: covers ' + shift(DATE, -BACKFILL) + '..' + DATE + ' already'); continue; }
   const dir = fs.mkdtempSync(path.join(TMP, mkt + '-'));
   try {
-    execFileSync(path.join(ROOT, 'fetch_bhavcopy.sh'), [mkt, DATE, DATE, dir],
+    execFileSync(path.join(ROOT, 'fetch_bhavcopy.sh'), [mkt, want[0], want[want.length - 1], dir],
                  { cwd: ROOT, stdio: 'pipe' });
   } catch (e) { log(mkt, 'chain: fetch failed —', String(e.message).split('\n')[0]); continue; }
-  let added = 0;
+  let added = 0, days = new Set();
   for (const kind of ['opt', 'fut']) {
     const src = path.join(dir, mkt + kind + '.csv'), dst = path.join(ROOT, 'data', mkt + kind + '.csv');
-    if (!fs.existsSync(src) || !fs.existsSync(dst)) continue;
+    if (!fs.existsSync(src)) continue;
+    const mine = kind === 'opt' ? have : datesIn(dst);
     const rows = fs.readFileSync(src, 'utf8').split('\n')
-      .filter(l => l.startsWith(DATE + ','));
+      .filter(l => l.indexOf(',') === 10 && !mine.has(l.slice(0, 10)));
     if (!rows.length) continue;
-    const cur = fs.readFileSync(dst, 'utf8');
-    fs.writeFileSync(dst, (cur.endsWith('\n') ? cur : cur + '\n') + rows.join('\n') + '\n');
+    const cur = fs.existsSync(dst) ? fs.readFileSync(dst, 'utf8') : '';
+    fs.writeFileSync(dst, (!cur || cur.endsWith('\n') ? cur : cur + '\n') + rows.join('\n') + '\n');
+    if (kind === 'opt') rows.forEach(l => days.add(l.slice(0, 10)));
     added += rows.length;
     log(mkt + kind + ': +' + rows.length + ' rows');
   }
-  if (!added) log(mkt, 'chain: nothing published for ' + DATE + ' (holiday, or not out yet)');
+  if (!added) log(mkt, 'chain: nothing published for ' + want.join(', ') + ' (holiday, or not out yet)');
+  else log(mkt, 'chain: now covers ' + [...days].sort().join(', ') + ' in addition');
 }
 
 /* ---- 2. index minutes: merge only whole new sessions -------------------- */
