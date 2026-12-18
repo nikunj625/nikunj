@@ -126,6 +126,31 @@ when volatility spikes and there is no forced square-off.
 
 ---
 
+## Reproducing every number in this file
+
+    node verify.js            # re-run every published claim, PASS/FAIL, exit 1 on any FAIL
+    node verify.js --list     # what is checked
+    node verify.js --bless    # adopt the current run as the new expected values
+
+Every figure in this README and in the desk's `JUDGE.md` is the output of a
+command, and both the data and the code underneath those commands move: a
+session gets appended to the bhavcopy, a tier gets retuned, a filter is added.
+When that happens the prose silently stops describing the program. `verify.js`
+is the tripwire. It pins **the data fingerprint and the numbers together** —
+row counts and first/last dates for each input file, then the summary of each
+documented run, then the per-session cross-check arms, then the structural
+claim that the NIFTY and SENSEX books never want margin on the same day.
+
+21 claims, about 15 seconds, no network. A FAIL is not automatically a bug —
+appending a session legitimately moves every total — but it forces the choice:
+fix the code, or re-bless the number and correct the prose in the same commit.
+
+The desk's own replay (the `JUDGE.md` prior table) is checked separately and
+harder: `condor_desk.py --rebuild` from an empty ledger reproduces all 630 rows
+byte for byte, same md5. That is the stronger test of the two, because it
+compares every individual trade rather than the totals.
+
+
 ## Caveats
 
 - **46 trades.** A 65% win rate on 46 observations has a confidence interval of
@@ -150,8 +175,11 @@ when volatility spikes and there is no forced square-off.
 | `lib/chain.js` | loading, implied vol, **causal** strike selection, expiry-day exit fix |
 | `lib/costs.js` | venue-aware brokerage, exchange, STT, stamp, GST, slippage |
 | `backtest.js` | the backtest and its summary |
+| `managed.js` | the intraday-managed runner: tiers, gates, lean, stop, stress |
 | `signal.js` | today's legs from live Upstox quotes |
 | `sizing.js` | position sizing and crash stress |
+| `verify.js` | re-runs every published number and fails if one moved |
+| `verify.expected.json` | the pinned values `verify.js` checks against |
 | `data/` | extracted bhavcopy rows for both indices |
 
 ## Three books, and what the data says about direction
@@ -279,36 +307,69 @@ with long wings, one 1-minute path, one stop — tuned for opposite objectives.
     node managed.js
 
 SENSEX expiry day, 0.30d strangle, 0.015d wings, enter 09:30, take profit at 20%
-of credit, stop at 2x credit. 49 sessions, 93.9% accuracy on the reference
-definition, PF 2.20, Rs20,514 net per lot on Rs86,637 of worst-day margin.
+of credit, stop at 2x credit. 50 sessions, 94% accuracy on the reference
+definition, PF 2.24, Rs21,166 net per lot on Rs86,637 of worst-day margin.
 The win rate is bought with a profit target that caps every winner, so the
 return on margin is 24%.
 
-### Maximum return (`--aggressive`)
+(This read 49 sessions / 93.9% / PF 2.20 / Rs20,514 until the 2026-12-17 expiry
+was appended to the bhavcopy. That one session added Rs652 and nothing else
+moved. Checked by `verify.js`.)
 
-    node managed.js --aggressive                  # SENSEX
-    node managed.js --market=nifty --aggressive   # NIFTY
+### Maximum return
 
 Closer strikes, closer wings, no profit target, hold to the close, stop at
-1.5x credit.
+1.5x credit. **No regime gate and no lean** — this is the ungated rule.
+
+    node managed.js --market=nifty  --callDelta=0.35 --putDelta=0.35 --wing=0.20 \
+                    --entry=30 --notarget --stop=1.5 --nofilter --nolean
+    node managed.js --market=sensex --callDelta=0.40 --putDelta=0.40 --wing=0.15 \
+                    --entry=15 --notarget --stop=1.5 --nofilter --nolean
 
 | | NIFTY | SENSEX |
 |---|---|---|
 | short / wing delta | 0.35 / 0.20 | 0.40 / 0.15 |
 | entry | 09:45 | 09:30 |
-| sessions | 46 | 45 |
-| accuracy (reference def) | 65.2% | 64.4% |
-| profit factor | 3.04 | 3.00 |
-| net per lot, 12 months | Rs52,983 | Rs97,878 |
-| charges as % of gross | 21% | 9% |
+| sessions | 45 | 46 |
+| accuracy (reference def) | 66.7% | 65.2% |
+| accuracy (net of charges) | 64.4% | 63.0% |
+| profit factor | 3.08 | 3.11 |
+| net per lot, 12 months | Rs53,296 | Rs1,02,885 |
 | worst-day margin per lot | Rs10,129 | Rs21,492 |
-| return on margin | 523% | 455% |
+| return on margin | 526% | 479% |
 | max drawdown | Rs7,668 | Rs11,362 |
 | worst session | -Rs2,947 | -Rs5,118 |
 
 Both survive every stress scenario (`--stress`): 20- and 30-point execution
 buffers, entry IV +10% and +25%, and buffer plus IV together. Both halves of
 the sample are positive in every one.
+
+**`--aggressive` no longer runs this rule.** It became an alias for
+`--tier=aggressive`, which adds a regime gate and leans the tested side, and on
+NIFTY it moved the short delta from 0.35 to 0.40. It is a different, smaller,
+more selective book:
+
+| `--aggressive` today | NIFTY | SENSEX |
+|---|---|---|
+| gate | 5-day momentum <= +2% | IV-RV >= 16 |
+| sat out | 6 of 44 | 15 of 47 |
+| sessions | 38 | 32 |
+| accuracy (reference def) | 63.2% | 71.9% |
+| profit factor | 2.67 | 4.73 |
+| net per lot, 12 months | Rs42,384 | Rs90,231 |
+
+Read the two tables as what they are: the ungated rule earns more in total
+because it trades more, and the gated one earns more per session it takes. The
+controls in `JUDGE.md` are the place that argument gets settled, and so far the
+gates have not won it.
+
+One detail worth knowing, because it moves a published number: the ungated
+NIFTY book shows 45 sessions here and showed 46 when the table was first
+written. The lost session is **2025-12-16**, the second day in the file, worth
+-Rs313. It is now skipped because the regime module cannot compute a 10-day
+realised vol with one prior day of history, and `managed.js` refuses a session
+it cannot describe even when the gates are off. Every one of the other 45
+sessions is unchanged to the rupee.
 
 The profit target is what separates the two rules. Removing it roughly triples
 net per lot and halves the win rate. The 1.5x stop is load-bearing: `--nostop`

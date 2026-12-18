@@ -1,0 +1,156 @@
+{
+  "data/niftyopt.csv": {
+    "rows": 447384,
+    "first": "2025-12-15",
+    "last": "2026-12-17",
+    "md5": "631a4fa6c15b"
+  },
+  "data/sensexopt.csv": {
+    "rows": 165018,
+    "first": "2025-12-22",
+    "last": "2026-12-17",
+    "md5": "da4d0f398a1a"
+  },
+  "data/sensexfut.csv": {
+    "rows": 727,
+    "first": "2025-12-22",
+    "last": "2026-12-17",
+    "md5": "37ba2b1ab5fd"
+  },
+  "data/nifty_spot.json": {
+    "rows": 265,
+    "first": "2025-11-21",
+    "last": "2026-12-17"
+  },
+  "backtest.js": {
+    "tradingDays": 46,
+    "totalPnl": 79410,
+    "winRatePct": 65.2,
+    "profitFactor": 1.97,
+    "maxDrawdown": 20467,
+    "worstDay": -11759,
+    "marginPerLot": 12227,
+    "maxMarginPerLot": 41907,
+    "firstHalfPnl": 48457,
+    "secondHalfPnl": 30953
+  },
+  "managed.js (default, SENSEX)": {
+    "sessions": 50,
+    "accuracyReference": 94,
+    "accuracyNet": 94,
+    "net": 21166,
+    "profitFactor": 2.24,
+    "maxDrawdown": 11822,
+    "worst": -6703,
+    "maxMargin": 86637
+  },
+  "managed.js --tier=safe --market=nifty": {
+    "sessions": 23,
+    "accuracyReference": 87,
+    "accuracyNet": 87,
+    "net": 20184,
+    "profitFactor": 3.78,
+    "maxDrawdown": 3529,
+    "worst": -2531,
+    "maxMargin": 23844
+  },
+  "managed.js --tier=mild --market=nifty": {
+    "sessions": 41,
+    "accuracyReference": 75.6,
+    "accuracyNet": 75.6,
+    "net": 76685,
+    "profitFactor": 3.17,
+    "maxDrawdown": 10510,
+    "worst": -5727,
+    "maxMargin": 19807
+  },
+  "managed.js --tier=aggressive --market=nifty": {
+    "sessions": 38,
+    "accuracyReference": 63.2,
+    "accuracyNet": 60.5,
+    "net": 42384,
+    "profitFactor": 2.67,
+    "maxDrawdown": 4761,
+    "worst": -3894,
+    "maxMargin": 8290
+  },
+  "managed.js --tier=safe --market=sensex": {
+    "sessions": 28,
+    "accuracyReference": 96.4,
+    "accuracyNet": 96.4,
+    "net": 31658,
+    "profitFactor": 6.74,
+    "maxDrawdown": 5511,
+    "worst": -5511,
+    "maxMargin": 36732
+  },
+  "managed.js --tier=mild --market=sensex": {
+    "sessions": 32,
+    "accuracyReference": 81.3,
+    "accuracyNet": 81.3,
+    "net": 68969,
+    "profitFactor": 4.69,
+    "maxDrawdown": 7074,
+    "worst": -4075,
+    "maxMargin": 21492
+  },
+  "managed.js --tier=aggressive --market=sensex": {
+    "sessions": 32,
+    "accuracyReference": 71.9,
+    "accuracyNet": 71.9,
+    "net": 90231,
+    "profitFactor": 4.73,
+    "maxDrawdown": 7074,
+    "worst": -4075,
+    "maxMargin": 21492
+  },
+  "README max-return table, NIFTY": {
+    "sessions": 45,
+    "accuracyReference": 66.7,
+    "accuracyNet": 64.4,
+    "net": 53296,
+    "profitFactor": 3.08,
+    "maxDrawdown": 7668,
+    "worst": -2947,
+    "maxMargin": 10129
+  },
+  "README max-return table, SENSEX": {
+    "sessions": 46,
+    "accuracyReference": 65.2,
+    "accuracyNet": 63,
+    "net": 102885,
+    "profitFactor": 3.11,
+    "maxDrawdown": 11362,
+    "worst": -5118,
+    "maxMargin": 21492
+  },
+  "cross-check SENSEX safe": {
+    "sessions": 32,
+    "netPerSession": 1217
+  },
+  "cross-check SENSEX safe-nogate": {
+    "sessions": 50,
+    "netPerSession": 824
+  },
+  "cross-check SENSEX mild": {
+    "sessions": 44,
+    "netPerSession": 1690
+  },
+  "cross-check SENSEX mild-nogate": {
+    "sessions": 48,
+    "netPerSession": 1738
+  },
+  "cross-check SENSEX aggressive": {
+    "sessions": 42,
+    "netPerSession": 1449
+  },
+  "cross-check SENSEX aggressive-nogate": {
+    "sessions": 46,
+    "netPerSession": 1252
+  },
+  "NIFTY and SENSEX books share no session": {
+    "niftySessions": 45,
+    "sensexSessions": 46,
+    "overlap": 0
+  }
+}
