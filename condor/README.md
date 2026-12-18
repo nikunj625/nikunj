@@ -182,35 +182,40 @@ With those three in place the books separate cleanly:
 
 | | | SAFE | MILD | AGGRESSIVE |
 |---|---|---|---|---|
-| **NIFTY** | short / wing | 0.40 / 0.05 | 0.35 / 0.08 | 0.40 / 0.20 |
-| | exit | take 25% | hold | hold |
-| | stop | 1.5x | 2.0x | 1.5x |
+| **NIFTY** | short / wing | 0.20 / 0.05 | 0.35 / 0.08 | 0.40 / 0.20 |
+| | exit | hold | hold | hold |
+| | stop | 2.5x | 2.0x | 1.5x |
 | | gate | IV-RV>=16, mom<=2% | mom<=2% | mom<=2% |
-| | sessions | 20 | 41 | 38 |
-| | accuracy | **90.0%** | 75.6% | 63.2% |
-| | profit factor | 3.15 | 3.17 | 2.67 |
-| | net per lot | Rs16,947 | Rs76,685 | Rs42,384 |
-| | peak margin | Rs30,021 | Rs19,807 | Rs8,290 |
-| | return on margin | 56% | 387% | **511%** |
-| | max drawdown | Rs4,266 | Rs10,510 | Rs4,761 |
+| | sessions | 23 | 41 | 38 |
+| | accuracy | **87.0%** | 75.6% | 63.2% |
+| | profit factor | 3.78 | 3.17 | 2.67 |
+| | net per lot | Rs20,184 | Rs76,685 | Rs42,384 |
+| | peak margin | Rs23,844 | Rs19,807 | Rs8,290 |
+| | return on margin | 85% | 387% | **511%** |
+| | max drawdown | Rs3,529 | Rs10,510 | Rs4,761 |
 | **SENSEX** | short / wing | 0.25 / 0.05 | 0.40 / 0.15 | 0.40 / 0.15 |
 | | exit | take 50% | take 65% | hold |
 | | stop | 2.5x | 1.5x | 1.5x |
 | | gate | IV-RV>=18 | IV-RV>=16 | IV-RV>=16 |
-| | sessions | 27 | 32 | 32 |
-| | accuracy | **96.3%** | 81.3% | 71.9% |
-| | profit factor | 6.65 | 4.69 | 4.73 |
-| | net per lot | Rs31,132 | Rs68,969 | Rs90,231 |
+| | sessions | 28 | 32 | 32 |
+| | accuracy | **96.4%** | 81.3% | 71.9% |
+| | profit factor | 6.74 | 4.69 | 4.73 |
+| | net per lot | Rs31,658 | Rs68,969 | Rs90,231 |
 | | peak margin | Rs36,732 | Rs21,492 | Rs21,492 |
-| | return on margin | 85% | 321% | **420%** |
+| | return on margin | 86% | 321% | **420%** |
 | | max drawdown | Rs5,511 | Rs7,074 | Rs7,074 |
 
 Each is the winner of an 18,090-cell sweep under a stated objective — SAFE,
 highest accuracy at PF >= 3 and drawdown <= 30% of net; MILD, best return on
 margin at accuracy >= 75%; AGGRESSIVE, best return on margin at PF >= 2.5 —
 and only among configurations whose two halves of the sample are both
-positive. All six survive 20- and 30-point execution buffers and entry IV at
-+10% and +25%.
+positive. All 36 stress scenarios pass: 20- and 30-point execution buffers,
+entry IV at +10% and +25%, and buffer and IV together.
+
+A seventh configuration reached 90% on NIFTY and was dropped: its 25% profit
+target did not survive a 20-point buffer (PF 3.15 to 1.55). The book that
+replaced it reads 87% and is unchanged at 20 points, because holding to the
+close never pays an exit spread.
 
     node managed.js --tier=safe   --market=sensex
     node managed.js --tier=mild   --market=nifty --capital=1000000
