@@ -154,6 +154,83 @@ when volatility spikes and there is no forced square-off.
 | `sizing.js` | position sizing and crash stress |
 | `data/` | extracted bhavcopy rows for both indices |
 
+## Three books, and what the data says about direction
+
+A study of 90 expiry sessions asked whether anything knowable before entry
+tells you where the day is going. Three answers, all in `lib/regime.js`:
+
+**Direction is a coin flip.** The correlation between the 09:15-to-entry move
+and the entry-to-close move is -0.05, and only 46% of sessions that had moved
+by entry carried on the same way. Nothing here predicts direction, and the
+books do not try.
+
+**Which side gets tested is not.** Of 35 sessions that opened down, the put
+was breached 10 times and the call once; of 27 that opened up, the call 4
+times and the put twice. So the books widen *only* the side the index has
+already moved toward, by 0.10 delta, past a 0.2% move, and leave the other
+alone. Re-centring the whole structure on the entry level — chasing the move —
+made both markets materially worse (NIFTY PF 2.68 to 2.27, SENSEX 3.14 to
+2.19), so that is not what this does.
+
+**Two conditions say when to sit out.** Losing sessions arrive with thin
+premium and after a run-up. Gating on the variance risk premium (entry IV
+minus 10-day realised vol) and on 5-day momentum lifts pooled accuracy from
+61.1% to 70.6% and the profit factor from 3.32 to 5.49, while halving the
+drawdown.
+
+With those three in place the books separate cleanly:
+
+| | | SAFE | MILD | AGGRESSIVE |
+|---|---|---|---|---|
+| **NIFTY** | short / wing | 0.40 / 0.05 | 0.35 / 0.08 | 0.40 / 0.20 |
+| | exit | take 25% | hold | hold |
+| | stop | 1.5x | 2.0x | 1.5x |
+| | gate | IV-RV>=16, mom<=2% | mom<=2% | mom<=2% |
+| | sessions | 20 | 41 | 38 |
+| | accuracy | **90.0%** | 75.6% | 63.2% |
+| | profit factor | 3.15 | 3.17 | 2.67 |
+| | net per lot | Rs16,947 | Rs76,685 | Rs42,384 |
+| | peak margin | Rs30,021 | Rs19,807 | Rs8,290 |
+| | return on margin | 56% | 387% | **511%** |
+| | max drawdown | Rs4,266 | Rs10,510 | Rs4,761 |
+| **SENSEX** | short / wing | 0.25 / 0.05 | 0.40 / 0.15 | 0.40 / 0.15 |
+| | exit | take 50% | take 65% | hold |
+| | stop | 2.5x | 1.5x | 1.5x |
+| | gate | IV-RV>=18 | IV-RV>=16 | IV-RV>=16 |
+| | sessions | 27 | 32 | 32 |
+| | accuracy | **96.3%** | 81.3% | 71.9% |
+| | profit factor | 6.65 | 4.69 | 4.73 |
+| | net per lot | Rs31,132 | Rs68,969 | Rs90,231 |
+| | peak margin | Rs36,732 | Rs21,492 | Rs21,492 |
+| | return on margin | 85% | 321% | **420%** |
+| | max drawdown | Rs5,511 | Rs7,074 | Rs7,074 |
+
+Each is the winner of an 18,090-cell sweep under a stated objective — SAFE,
+highest accuracy at PF >= 3 and drawdown <= 30% of net; MILD, best return on
+margin at accuracy >= 75%; AGGRESSIVE, best return on margin at PF >= 2.5 —
+and only among configurations whose two halves of the sample are both
+positive. All six survive 20- and 30-point execution buffers and entry IV at
++10% and +25%.
+
+    node managed.js --tier=safe   --market=sensex
+    node managed.js --tier=mild   --market=nifty --capital=1000000
+    node managed.js --tier=aggressive --market=sensex --stress
+
+`--nofilter` drops the gates, `--nolean` drops the lean, so the contribution
+of each is measurable rather than asserted.
+
+## Forward paper trading
+
+    node forward.js plan                   # what to do today, before the open
+    node forward.js record --date=...      # settle a session into the journal
+    node forward.js journal                # the running paper record
+
+`plan` reads the exchange's own expiry list out of the chain, so it knows
+which book is live today without a hardcoded weekday, and prints the part of
+each gate that is already decided before the open. `record` runs the same
+functions the backtest runs on a session the books were not chosen on, and
+appends it to `data/forward/journal.json`.
+
 ## Two rules, not one
 
 `managed.js` ships two configurations. They are the same machine — short strangle

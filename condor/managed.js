@@ -34,6 +34,7 @@ const path = require('path');
 const chain = require('./lib/chain');
 const costs = require('./lib/costs');
 const P = require('./lib/path');
+const regime = require('./lib/regime');
 
 const MARKETS = {
   sensex: { venue:'BSE', lot:20, R:chain.R_FUTURE, slippage:2,
@@ -52,6 +53,8 @@ const sum = a => a.reduce((s, x) => s + x, 0);
 function parseArgs(argv) {
   const a = { market:'sensex', callDelta:0.30, putDelta:0.30, wing:0.015,
               target:0.20, stop:2.0, entry:15, buffer:10, deltaTol:0.06, aggressive:false,
+              tier:null, lean:0, leanThreshold:0.002,
+              minVrp:null, maxMom5:null, maxSkew:null,
               capital:0, util:0.5, stress:false, json:false, letExpire:true };
   for (let i = 2; i < argv.length; i++) {
     const [k, v] = argv[i].replace(/^--/, '').split('=');
@@ -60,16 +63,40 @@ function parseArgs(argv) {
     if (k === 'nostop')   { a.stop = null; continue; }
     if (k === 'notarget') { a.target = null; continue; }
     if (k === 'aggressive') { a.aggressive = true; continue; }
+    if (k === 'nolean') { a.lean = 0; continue; }
+    if (k === 'nofilter') { a.minVrp = a.maxMom5 = a.maxSkew = null; a._nofilter = true; continue; }
     if (k === 'delta')  { a.callDelta = a.putDelta = +v; continue; }
     if (k in a) a[k] = isNaN(+v) ? v : +v;
   }
   const key = String(a.market).toLowerCase();
   const m = MARKETS[key];
   if (!m) throw new Error('unknown --market (sensex | nifty)');
-  if (a.aggressive) Object.assign(a, key === 'nifty'
-    ? { callDelta:0.35, putDelta:0.35, wing:0.20, target:null, stop:1.5, entry:30 }
-    : { callDelta:0.40, putDelta:0.40, wing:0.15, target:null, stop:1.5, entry:15 });
+  if (a.aggressive && !a.tier) a.tier = 'aggressive';
+  if (a.tier) {
+    const t = regime.TIERS[a.tier];
+    if (!t) throw new Error('unknown --tier (safe | mild | aggressive)');
+    Object.assign(a, t[key], { lean:t.lean, leanThreshold:t.leanThreshold, tierLabel:t.label });
+    // re-apply anything the user named explicitly after the preset
+    for (let i = 2; i < argv.length; i++) {
+      const [k, v] = argv[i].replace(/^--/, '').split('=');
+      if (k === 'nostop') a.stop = null;
+      else if (k === 'notarget') a.target = null;
+      else if (k === 'nolean') a.lean = 0;
+      else if (k === 'nofilter') { a.minVrp = a.maxMom5 = a.maxSkew = null; }
+      else if (k === 'delta') a.callDelta = a.putDelta = +v;
+      else if (k in a && v !== undefined) a[k] = isNaN(+v) ? v : +v;
+    }
+  }
   return Object.assign({}, m, a);
+}
+
+/* Why this session is skipped, or null to trade it. The thresholds live on the
+ * config so --minVrp and friends override a tier without editing it. */
+function gateOf(cfg, entryIV, skew, f) {
+  if (cfg.minVrp  != null && (entryIV - f.rv10) < cfg.minVrp) return 'thin premium';
+  if (cfg.maxMom5 != null && f.mom5 > cfg.maxMom5)            return 'extended';
+  if (cfg.maxSkew != null && skew > cfg.maxSkew)              return 'skew';
+  return null;
 }
 
 /* Candidate expiry-day positions with every leg fully specified. */
@@ -88,8 +115,18 @@ function buildLegs(cfg) {
     const prevCh = prevD && by[prevD] && by[prevD][expiry] ? by[prevD][expiry] : null;
     if (!prevCh) continue;
     const T = Math.max(P.SESSION / 365, 1e-9), ch = by[d][expiry], S = r.o;
-    const sc = chain.pickStrike(ch, prevCh, 'CE', S, T, cfg.callDelta, cfg.minVolume, cfg.R);
-    const sp = chain.pickStrike(ch, prevCh, 'PE', S, T, cfg.putDelta,  cfg.minVolume, cfg.R);
+    const f = cfg._ser ? regime.features(cfg._ser, cfg._min, d, cfg.entry) : null;
+    if (cfg._ser && !f) continue;                     // not enough history yet
+
+    /* Widen ONLY the side the index has already moved toward. The move does not
+     * say where the day ends, but it does say which leg is in the way. */
+    let dC = cfg.callDelta, dP = cfg.putDelta, leaned = 'none';
+    if (f && cfg.lean > 0) {
+      if (f.orRet < -cfg.leanThreshold)      { dP = Math.max(0.05, dP - cfg.lean); leaned = 'put'; }
+      else if (f.orRet > cfg.leanThreshold)  { dC = Math.max(0.05, dC - cfg.lean); leaned = 'call'; }
+    }
+    const sc = chain.pickStrike(ch, prevCh, 'CE', S, T, dC, cfg.minVolume, cfg.R);
+    const sp = chain.pickStrike(ch, prevCh, 'PE', S, T, dP, cfg.minVolume, cfg.R);
     if (!sc || !sp || sc.err > cfg.deltaTol || sp.err > cfg.deltaTol) continue;
     if (sc.row.o < 2 || sp.row.o < 2) continue;
     const wc = chain.pickStrike(ch, prevCh, 'CE', S, T, cfg.wing, cfg.wingVolume, cfg.R);
@@ -99,7 +136,13 @@ function buildLegs(cfg) {
     const mk = (p, t, sign) => ({ K:p.K, t, sign, px:p.row.o, iv:p.iv,
       close: t === 'CE' ? Math.max(0, settle - p.K) : Math.max(0, p.K - settle) });
     const legs = [mk(sc,'CE',1), mk(sp,'PE',1), mk(wc,'CE',-1), mk(wp,'PE',-1)];
+    const entryIV = 100 * (sc.iv + sp.iv) / 2, skew = 100 * (sp.iv - sc.iv);
     out.push({ date:d, dte:0, S:+S.toFixed(2), settle, refClose:r.c,
+      entryIV:+entryIV.toFixed(1), skew:+skew.toFixed(1),
+      vrp: f ? +(entryIV - f.rv10).toFixed(1) : null,
+      mom5: f ? +f.mom5.toFixed(2) : null, rv10: f ? +f.rv10.toFixed(1) : null,
+      orRet: f ? +(100 * f.orRet).toFixed(2) : null, leaned,
+      gated: f ? gateOf(cfg, entryIV, skew, f) : null,
       openVal:+sum(legs.map(l => l.sign * l.px)).toFixed(2),
       closeVal:+sum(legs.map(l => l.sign * l.close)).toFixed(2),
       width: Math.max(wc.K - sc.K, sp.K - wp.K),
@@ -160,6 +203,7 @@ function run(cfg, rows, minutes, ivBump) {
     const gross = (openVal - exitVal) * cfg.lot;
     const chg = chargeFor(legs, exitVal, cfg.lot, cfg.venue, cfg.slippage, expire, r0.settle);
     out.push({ date:r0.date, shortCall:r0.shortCall, shortPut:r0.shortPut,
+      vrp:r0.vrp, mom5:r0.mom5, skew:r0.skew, entryIV:r0.entryIV, orRet:r0.orRet, leaned:r0.leaned,
       longCall:r0.longCall, longPut:r0.longPut, credit:+openVal.toFixed(2), width:r0.width,
       outcome, exitAt:at, gross:Math.round(gross), charges:Math.round(chg),
       pnl:Math.round(gross - chg), margin:Math.round((r0.width - openVal) * cfg.lot) });
@@ -196,26 +240,39 @@ function summarise(t) {
 
 if (require.main === module) {
   const cfg = parseArgs(process.argv);
-  const rows = buildLegs(cfg);
-  if (!rows.length) { console.error('No candidate sessions. Check data paths.'); process.exit(1); }
   const minutes = P.loadMinutes(path.resolve(cfg.minutes));
+  cfg._min = minutes; cfg._ser = regime.series(minutes);
+  const all = buildLegs(cfg);
+  const rows = all.filter(r => !r.gated);
+  const skipped = all.length - rows.length;
+  if (!rows.length) { console.error('No candidate sessions. Check data paths.'); process.exit(1); }
   const R = P.calibrate(rows, minutes, cfg.R);
   const t = run(cfg, rows, minutes, 0);
   const s = summarise(t);
-  if (cfg.json) { console.log(JSON.stringify({ config:cfg, calibration:R, summary:s, trades:t }, null, 2)); process.exit(0); }
+  if (cfg.json) { const c2={...cfg}; delete c2._min; delete c2._ser;
+    console.log(JSON.stringify({ config:c2, calibration:R, summary:s, trades:t, skipped }, null, 2)); process.exit(0); }
 
   const L = n => (n < 0 ? '-Rs' : 'Rs') + Math.abs(Math.round(n)).toLocaleString('en-IN');
   console.log('\n' + '='.repeat(84));
-  console.log(cfg.market.toUpperCase() + ' expiry day  |  short ' + cfg.callDelta + 'd call / ' +
-              cfg.putDelta + 'd put  |  ' + cfg.wing + 'd wings');
+  console.log(cfg.market.toUpperCase() + ' expiry day' + (cfg.tierLabel ? '  |  ' + cfg.tierLabel + ' book' : '') +
+              '  |  short ' + cfg.callDelta + 'd call / ' + cfg.putDelta + 'd put  |  ' + cfg.wing + 'd wings');
   console.log('enter 09:' + (15 + cfg.entry) + '  |  ' +
               (cfg.target != null ? 'take profit at ' + (cfg.target * 100) + '% of credit'
                                   : 'hold to the close') +
               '  |  stop ' + (cfg.stop ? cfg.stop + 'x credit' : 'none') +
               '  |  ' + cfg.buffer + '-pt buffer');
+  const gates = [];
+  if (cfg.minVrp  != null) gates.push('IV-RV >= ' + cfg.minVrp);
+  if (cfg.maxMom5 != null) gates.push('5-day momentum <= +' + cfg.maxMom5 + '%');
+  if (cfg.maxSkew != null) gates.push('put skew <= ' + cfg.maxSkew);
+  console.log('trade only when: ' + (gates.length ? gates.join('  |  ') : 'always') +
+              '   |  lean ' + (cfg.lean ? cfg.lean + 'd off the tested side past ' +
+              (cfg.leanThreshold * 100).toFixed(1) + '%' : 'off'));
   console.log('='.repeat(84));
   if (R) console.log('\n  value-model calibration at 15:30: median error ' + R.median +
                      ' pts, median absolute ' + R.medianAbs + ' pts');
+  if (skipped) console.log('\n  sat out ' + skipped + ' of ' + all.length +
+                           ' expiry sessions on the regime gates');
   console.log('\n  sessions                ' + s.sessions + '   (' +
               Object.entries(s.outcomes).map(([k, v]) => k + ' ' + v).join(', ') + ')');
   console.log('  ACCURACY, reference def ' + s.accuracyReference + '%   (' + s.up + ' up / ' + s.down + ' down, gross)');
