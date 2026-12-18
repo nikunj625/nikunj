@@ -153,3 +153,64 @@ when volatility spikes and there is no forced square-off.
 | `signal.js` | today's legs from live Upstox quotes |
 | `sizing.js` | position sizing and crash stress |
 | `data/` | extracted bhavcopy rows for both indices |
+
+## Two rules, not one
+
+`managed.js` ships two configurations. They are the same machine — short strangle
+with long wings, one 1-minute path, one stop — tuned for opposite objectives.
+
+### High accuracy (default)
+
+    node managed.js
+
+SENSEX expiry day, 0.30d strangle, 0.015d wings, enter 09:30, take profit at 20%
+of credit, stop at 2x credit. 49 sessions, 93.9% accuracy on the reference
+definition, PF 2.20, Rs20,514 net per lot on Rs86,637 of worst-day margin.
+The win rate is bought with a profit target that caps every winner, so the
+return on margin is 24%.
+
+### Maximum return (`--aggressive`)
+
+    node managed.js --aggressive                  # SENSEX
+    node managed.js --market=nifty --aggressive   # NIFTY
+
+Closer strikes, closer wings, no profit target, hold to the close, stop at
+1.5x credit.
+
+| | NIFTY | SENSEX |
+|---|---|---|
+| short / wing delta | 0.35 / 0.20 | 0.40 / 0.15 |
+| entry | 09:45 | 09:30 |
+| sessions | 46 | 45 |
+| accuracy (reference def) | 65.2% | 64.4% |
+| profit factor | 3.04 | 3.00 |
+| net per lot, 12 months | Rs52,983 | Rs97,878 |
+| charges as % of gross | 21% | 9% |
+| worst-day margin per lot | Rs10,129 | Rs21,492 |
+| return on margin | 523% | 455% |
+| max drawdown | Rs7,668 | Rs11,362 |
+| worst session | -Rs2,947 | -Rs5,118 |
+
+Both survive every stress scenario (`--stress`): 20- and 30-point execution
+buffers, entry IV +10% and +25%, and buffer plus IV together. Both halves of
+the sample are positive in every one.
+
+The profit target is what separates the two rules. Removing it roughly triples
+net per lot and halves the win rate. The 1.5x stop is load-bearing: `--nostop`
+cuts the profit factor to ~2.3 and doubles the drawdown.
+
+### Running both books
+
+NIFTY expiry is Tuesday, SENSEX expiry is Thursday. Over the sample the two
+books share **zero** sessions, so one margin pool covers both. Sizing each book
+to the same pool at 50% utilisation: 91 sessions, 62.6% accuracy, PF 3.03,
+488% a year, max drawdown 53.7% of capital. Sizing both to the larger (SENSEX)
+margin instead gives 350% a year for a 39% drawdown.
+
+### What the backtest cannot tell you
+
+The worst day ever observed is far smaller than the worst day the structure
+permits: -Rs2,947 against an arithmetic -Rs10,129 on NIFTY (3.4x), -Rs5,118
+against -Rs21,492 on SENSEX (4.2x). The sample contains no budget day, no
+election result and no overnight gap into expiry. At 50% utilisation the
+arithmetic worst day is half the account.

@@ -3,7 +3,9 @@
 /*
  * Intraday-MANAGED short premium: the version that reaches a high win rate.
  *
- *   node managed.js                               # the recommended rule
+ *   node managed.js                               # the high-accuracy rule
+ *   node managed.js --aggressive                  # the return-maximising rule
+ *   node managed.js --market=nifty --aggressive --capital=1000000
  *   node managed.js --callDelta=0.125 --putDelta=0.125 --wing=0.005 \
  *                   --target=0.35 --stop=2 --entry=15
  *   node managed.js --stress                      # the same rule under doubt
@@ -49,18 +51,24 @@ const sum = a => a.reduce((s, x) => s + x, 0);
 
 function parseArgs(argv) {
   const a = { market:'sensex', callDelta:0.30, putDelta:0.30, wing:0.015,
-              target:0.20, stop:2.0, entry:15, buffer:10, deltaTol:0.06,
+              target:0.20, stop:2.0, entry:15, buffer:10, deltaTol:0.06, aggressive:false,
               capital:0, util:0.5, stress:false, json:false, letExpire:true };
   for (let i = 2; i < argv.length; i++) {
     const [k, v] = argv[i].replace(/^--/, '').split('=');
     if (k === 'stress') { a.stress = true; continue; }
     if (k === 'json')   { a.json = true; continue; }
-    if (k === 'nostop') { a.stop = null; continue; }
+    if (k === 'nostop')   { a.stop = null; continue; }
+    if (k === 'notarget') { a.target = null; continue; }
+    if (k === 'aggressive') { a.aggressive = true; continue; }
     if (k === 'delta')  { a.callDelta = a.putDelta = +v; continue; }
     if (k in a) a[k] = isNaN(+v) ? v : +v;
   }
-  const m = MARKETS[String(a.market).toLowerCase()];
+  const key = String(a.market).toLowerCase();
+  const m = MARKETS[key];
   if (!m) throw new Error('unknown --market (sensex | nifty)');
+  if (a.aggressive) Object.assign(a, key === 'nifty'
+    ? { callDelta:0.35, putDelta:0.35, wing:0.20, target:null, stop:1.5, entry:30 }
+    : { callDelta:0.40, putDelta:0.40, wing:0.15, target:null, stop:1.5, entry:15 });
   return Object.assign({}, m, a);
 }
 
@@ -200,8 +208,10 @@ if (require.main === module) {
   console.log('\n' + '='.repeat(84));
   console.log(cfg.market.toUpperCase() + ' expiry day  |  short ' + cfg.callDelta + 'd call / ' +
               cfg.putDelta + 'd put  |  ' + cfg.wing + 'd wings');
-  console.log('enter 09:' + (15 + cfg.entry) + '  |  take profit at ' + (cfg.target * 100) +
-              '% of credit  |  stop ' + (cfg.stop ? cfg.stop + 'x credit' : 'none') +
+  console.log('enter 09:' + (15 + cfg.entry) + '  |  ' +
+              (cfg.target != null ? 'take profit at ' + (cfg.target * 100) + '% of credit'
+                                  : 'hold to the close') +
+              '  |  stop ' + (cfg.stop ? cfg.stop + 'x credit' : 'none') +
               '  |  ' + cfg.buffer + '-pt buffer');
   console.log('='.repeat(84));
   if (R) console.log('\n  value-model calibration at 15:30: median error ' + R.median +
