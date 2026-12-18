@@ -236,6 +236,19 @@ each gate that is already decided before the open. `record` runs the same
 functions the backtest runs on a session the books were not chosen on, and
 appends it to `data/forward/journal.json`.
 
+The whole daily job is one command:
+
+    node update.js                  # today, Asia/Kolkata
+    node update.js --date=...       # one named session
+    node update.js --no-record      # fetch and merge only
+
+It fetches the day's NSE and BSE bhavcopy and the day's 1-minute index bars,
+merges them into the data files, rebuilds the NIFTY spot reference from the
+same bars, and settles the session into the journal. Every step is idempotent,
+and the minute merge refuses to touch a file holding fewer than 200 days,
+because that file is already damaged and wants restoring from git rather than
+merging into.
+
 ## Two rules, not one
 
 `managed.js` ships two configurations. They are the same machine — short strangle
