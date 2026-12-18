@@ -249,6 +249,26 @@ and the minute merge refuses to touch a file holding fewer than 200 days,
 because that file is already damaged and wants restoring from git rather than
 merging into.
 
+It runs by itself at **19:11 IST every weekday**, after both exchanges have
+published, as a scheduled task bound to the session that built this. Each run
+fetches, settles, commits and pushes, and refreshes the desk. It records what
+the rules did; it never tunes them.
+
+## The desk, on this machine
+
+    node desk/serve.js            # http://localhost:8787
+    node desk/serve.js --port=9000
+
+The same page that is published as the artifact, served locally with no
+account and no network. `desk/dash-local.js` is a small stand-in for the hosted
+dashboard runtime -- it implements only the five calls the page uses (`params`,
+`calc`, `draw`, `onData`, `data`) and loads each dataset from `desk/data/`.
+
+`desk/index.html` is the page source and `desk/data/*.json` the frozen
+backtest datasets. The one dataset that is not frozen is the forward record:
+`serve.js` reads it straight out of `data/forward/journal.json` on every
+request, so the local desk always shows what the runner has settled so far.
+
 ## Two rules, not one
 
 `managed.js` ships two configurations. They are the same machine — short strangle
