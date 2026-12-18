@@ -1,21 +1,21 @@
 {
   "data/niftyopt.csv": {
-    "rows": 447384,
+    "rows": 449282,
     "first": "2025-12-15",
-    "last": "2026-12-17",
-    "md5": "631a4fa6c15b"
+    "last": "2026-12-18",
+    "md5": "d1d83469408c"
   },
   "data/sensexopt.csv": {
-    "rows": 165018,
+    "rows": 165518,
     "first": "2025-12-22",
-    "last": "2026-12-17",
-    "md5": "da4d0f398a1a"
+    "last": "2026-12-18",
+    "md5": "27be4d6586b8"
   },
   "data/sensexfut.csv": {
-    "rows": 727,
+    "rows": 730,
     "first": "2025-12-22",
-    "last": "2026-12-17",
-    "md5": "37ba2b1ab5fd"
+    "last": "2026-12-18",
+    "md5": "83b1dee22cee"
   },
   "data/nifty_spot.json": {
     "rows": 265,
