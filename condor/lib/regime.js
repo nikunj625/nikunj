@@ -72,14 +72,18 @@ function features(ser, minutes, date, entryMin) {
  *   MILD        best return on margin, subject to accuracy >= 75%
  *   AGGRESSIVE  best return on margin, subject to PF >= 2.5
  *
- * Accuracy runs 90 / 76 / 63 on NIFTY and 96 / 81 / 72 on SENSEX; return on
- * margin runs the other way, 56 / 387 / 511 and 85 / 321 / 420.
+ * Accuracy runs 87 / 76 / 63 on NIFTY and 96 / 81 / 72 on SENSEX; return on
+ * margin runs the other way, 85 / 387 / 511 and 86 / 321 / 420.
+ *
+ * A seventh config reached 90% on NIFTY and was rejected: its 25% profit
+ * target did not survive a 20-point execution buffer (PF 3.15 -> 1.55). Every
+ * book below is unchanged or better at 20 points.
  */
 const TIERS = {
   safe: {
     label: 'SAFE', lean: 0.10, leanThreshold: 0.002,
-    nifty:  { callDelta:0.40, putDelta:0.40, wing:0.05, entry:30,
-              target:0.25, stop:1.5, minVrp:16, maxMom5:2,    maxSkew:null },
+    nifty:  { callDelta:0.20, putDelta:0.20, wing:0.05, entry:30,
+              target:null, stop:2.5, minVrp:16, maxMom5:2,    maxSkew:null },
     sensex: { callDelta:0.25, putDelta:0.25, wing:0.05, entry:15,
               target:0.50, stop:2.5, minVrp:18, maxMom5:null, maxSkew:null },
   },
