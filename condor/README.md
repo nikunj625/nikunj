@@ -150,6 +150,20 @@ harder: `condor_desk.py --rebuild` from an empty ledger reproduces all 630 rows
 byte for byte, same md5. That is the stronger test of the two, because it
 compares every individual trade rather than the totals.
 
+### Seeing it rather than reading it
+
+    node anatomy.js --date=2026-12-15 --tier=mild --market=nifty   # one trade, as JSON
+    node anatomy.js --all                                          # every trade in the journal
+    node buildtests.js > .../swiftedge/quantdata/flow/ui/condortests.html
+
+`anatomy.js` emits what the desk read, what the gate said, the four legs at
+their fills, the minute-by-minute value of the position with its stop and
+target, and the exact expiry payoff curve. `buildtests.js` turns that, the
+forward journal, the replay year and the `verify.js` run into one page at
+`/pulse/ui/condortests.html`. Data is inlined, not fetched, because `*.json`
+under `flow/ui` is gitignored in the SwiftEdge repo — regenerate the page after
+any run that changes the record.
+
 
 ## Caveats
 
@@ -180,6 +194,8 @@ compares every individual trade rather than the totals.
 | `sizing.js` | position sizing and crash stress |
 | `verify.js` | re-runs every published number and fails if one moved |
 | `verify.expected.json` | the pinned values `verify.js` checks against |
+| `anatomy.js` | one trade opened up: legs, gate, minute path, payoff, as JSON |
+| `buildtests.js` | generates the SwiftEdge page `condortests.html` from all of the above |
 | `data/` | extracted bhavcopy rows for both indices |
 
 ## Three books, and what the data says about direction

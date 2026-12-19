@@ -145,6 +145,18 @@ function main() {
     console.error('no ' + EXPECTED_FILE + ' — run: node verify.js --bless'); process.exit(2);
   }
   const want = JSON.parse(fs.readFileSync(EXPECTED_FILE, 'utf8'));
+  if (argv.includes('--json')) {
+    const claims = Object.keys(want).map(k => {
+      const a = want[k], b = got[k] || {};
+      const fields = Object.keys(a).map(f => ({ field: f, expected: a[f], got: b[f],
+                                                pass: JSON.stringify(a[f]) === JSON.stringify(b[f]) }));
+      return { claim: k, pass: fields.every(f => f.pass), fields };
+    });
+    console.log(JSON.stringify({ ranAt: new Date().toISOString(),
+                                 passed: claims.filter(c => c.pass).length,
+                                 total: claims.length, claims }, null, 1));
+    process.exit(claims.every(c => c.pass) ? 0 : 1);
+  }
   let fails = 0;
   const width = Math.max(...Object.keys(want).map(k => k.length));
   for (const k of Object.keys(want)) {
