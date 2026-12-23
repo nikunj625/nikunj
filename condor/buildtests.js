@@ -26,7 +26,15 @@ const HERE = __dirname;
 const sh = (c, a) => execFileSync(c, a, { cwd: HERE, maxBuffer: 1 << 28, encoding: 'utf8' });
 const J = s => JSON.parse(s);
 
-const verify   = J(sh('node', ['verify.js', '--json']).trim());
+/* verify.js exits non-zero when a claim fails, and execFileSync throws on that.
+ * A failing run is exactly the run most worth putting on the page, so take the
+ * stdout either way and let the page render the reds. */
+const shAllowFail = (c, a) => {
+  try { return sh(c, a); }
+  catch (e) { if (e.stdout) return e.stdout; throw e; }
+};
+
+const verify   = J(shAllowFail('node', ['verify.js', '--json']).trim());
 const anatomy  = J(sh('node', ['anatomy.js', '--all']));
 const journal  = J(fs.readFileSync(HERE + '/data/forward/journal.json', 'utf8'));
 const curves   = {};
