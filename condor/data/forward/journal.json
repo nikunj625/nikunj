@@ -188,6 +188,50 @@
    "charges": 247,
    "pnl": 1740,
    "margin": 9262
+  },
+  {
+   "date": "2026-12-24",
+   "tier": "aggressive",
+   "market": "sensex",
+   "traded": false,
+   "reason": "thin premium",
+   "vrp": 13.7,
+   "mom5": -0.69,
+   "skew": -8.1
+  },
+  {
+   "date": "2026-12-24",
+   "tier": "mild",
+   "market": "sensex",
+   "traded": false,
+   "reason": "thin premium",
+   "vrp": 13.7,
+   "mom5": -0.69,
+   "skew": -8.1
+  },
+  {
+   "date": "2026-12-24",
+   "tier": "safe",
+   "market": "sensex",
+   "traded": true,
+   "shortCall": 83300,
+   "shortPut": 82500,
+   "vrp": 18.2,
+   "mom5": -0.69,
+   "skew": -13.1,
+   "entryIV": 27.2,
+   "orRet": -0.15,
+   "leaned": "none",
+   "longCall": 83800,
+   "longPut": 81800,
+   "credit": 156.42,
+   "width": 700,
+   "outcome": "stop",
+   "exitAt": "13:30",
+   "gross": -4693,
+   "charges": 354,
+   "pnl": -5047,
+   "margin": 10872
   }
  ]
 }
