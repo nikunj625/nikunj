@@ -232,6 +232,40 @@
    "charges": 354,
    "pnl": -5047,
    "margin": 10872
+  },
+  {
+   "date": "2026-12-29",
+   "tier": "mild",
+   "market": "nifty",
+   "traded": true,
+   "shortCall": 25450,
+   "shortPut": 25350,
+   "vrp": 15.7,
+   "mom5": -1.46,
+   "skew": 13.1,
+   "entryIV": 23.2,
+   "orRet": -0.06,
+   "leaned": "none",
+   "longCall": 25600,
+   "longPut": 25150,
+   "credit": 65.83,
+   "width": 200,
+   "outcome": "stop",
+   "exitAt": "14:16",
+   "gross": -4937,
+   "charges": 499,
+   "pnl": -5435,
+   "margin": 10063
+  },
+  {
+   "date": "2026-12-29",
+   "tier": "safe",
+   "market": "nifty",
+   "traded": false,
+   "reason": "thin premium",
+   "vrp": 14.9,
+   "mom5": -1.46,
+   "skew": 9.5
   }
  ]
 }
